@@ -2,6 +2,15 @@ name: English Build for munch on Cloud
 on:
   workflow_dispatch:
     inputs:
+      BRANCH:
+        description: "Repository branch to build from"
+        type: choice
+        required: true
+        default: "Android-16-Dev"
+        options:
+          - Android-16-Dev
+          - Android-16
+          - Android-17
       URL:
         description: "Port ROM download URL"
         required: true
@@ -27,6 +36,8 @@ jobs:
           remove-codeql: "true"
       - name: Checkout repository files
         uses: actions/checkout@main
+        with:
+          ref: ${{ github.event.inputs.BRANCH }}
       - name: Prepare required environment
         run: |
           sudo timedatectl set-timezone Asia/Shanghai
@@ -53,3 +64,4 @@ jobs:
           allowUpdates: true
           artifactErrorsFailBuild: true
           token: ${{ secrets.GITHUB_TOKEN }}
+          
