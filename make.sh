@@ -1,25 +1,25 @@
 #!/bin/bash
 
-URL="$1"              # 移植包下载地址
-VENDOR_URL="$2"       # 底包下载地址
-GITHUB_ENV="$3"       # 输出环境变量
-GITHUB_WORKSPACE="$4" # 工作目录
+URL="$1"              # Port ROM download URL
+VENDOR_URL="$2"       # Base (Vendor) ROM download URL
+GITHUB_ENV="$3"       # Output environment variables file
+GITHUB_WORKSPACE="$4" # Working directory
 
-Red='\033[1;31m'    # 粗体红色
-Yellow='\033[1;33m' # 粗体黄色
-Blue='\033[1;34m'   # 粗体蓝色
-Green='\033[1;32m'  # 粗体绿色
+Red='\033[1;31m'    # Bold Red
+Yellow='\033[1;33m' # Bold Yellow
+Blue='\033[1;34m'   # Bold Blue
+Green='\033[1;32m'  # Bold Green
 
-device=munch # 设备代号
+device=munch # Device codename
 
-port_os_version=$(echo ${URL} | cut -d"/" -f4)                   # 移植包的 OS 版本号
-port_zip_name=$(echo ${URL} | cut -d"/" -f5)                     # 移植包的 zip 名称
-vendor_os_version=$(echo ${VENDOR_URL} | cut -d"/" -f4)          # 底包的 OS 版本号
-vendor_zip_name=$(echo ${VENDOR_URL} | cut -d"/" -f5)            # 底包的 zip 名称
-android_version=$(echo ${URL} | cut -d"." -f12 | cut -d"-" -f3) # Android 版本号
-build_time=$(date) && build_utc=$(date -d "$build_time" +%s)   # 构建时间
+port_os_version=$(echo ${URL} | cut -d"/" -f4)                   # Port ROM OS version
+port_zip_name=$(echo ${URL} | cut -d"/" -f5)                     # Port ROM zip filename
+vendor_os_version=$(echo ${VENDOR_URL} | cut -d"/" -f4)          # Base ROM OS version
+vendor_zip_name=$(echo ${VENDOR_URL} | cut -d"/" -f5)            # Base ROM zip filename
+android_version=$(echo ${URL} | cut -d"." -f12 | cut -d"-" -f3) # Android version
+build_time=$(date) && build_utc=$(date -d "$build_time" +%s)   # Build timestamp
 
-# 工具路径
+# Tool paths
 magiskboot="$GITHUB_WORKSPACE"/tools/magiskboot
 a7z="$GITHUB_WORKSPACE"/tools/7zzs
 payload_extract="$GITHUB_WORKSPACE"/tools/payload_extract
@@ -53,56 +53,56 @@ End_Time() {
   hour=$((time_s / 3600))
 
   if ((hour > 0)); then
-    echo -e "${Green}- 本次$1用时: ${Blue}$hour小时$min分$sec秒$ms毫秒"
+    echo -e "${Green}- $1 took: ${Blue}${hour}h ${min}m ${sec}s ${ms}ms"
   elif ((min > 0)); then
-    echo -e "${Green}- 本次$1用时: ${Blue}$min分$sec秒$ms毫秒"
+    echo -e "${Green}- $1 took: ${Blue}${min}m ${sec}s ${ms}ms"
   elif ((sec > 0)); then
-    echo -e "${Green}- 本次$1用时: ${Blue}$sec秒$ms毫秒"
+    echo -e "${Green}- $1 took: ${Blue}${sec}s ${ms}ms"
   elif ((ms > 0)); then
-    echo -e "${Green}- 本次$1用时: ${Blue}$ms毫秒"
+    echo -e "${Green}- $1 took: ${Blue}${ms}ms"
   else
-    echo -e "${Green}- 本次$1用时: ${Blue}$ns纳秒"
+    echo -e "${Green}- $1 took: ${Blue}${ns}ns"
   fi
 }
 
-### 系统包下载
-echo -e "${Red}- 开始下载系统包"
+### Download ROM Packages
+echo -e "${Red}- Starting ROM package downloads"
 Start_Time
-echo -e "${Yellow}- 开始下载底包"
+echo -e "${Yellow}- Downloading Base ROM"
 aria2c -x16 -s16 -j$(nproc) -U "Mozilla/5.0" -d "$GITHUB_WORKSPACE" ${VENDOR_URL}
-End_Time 下载底包
-echo -e "${Yellow}- 开始下载移植包"
+End_Time "Base ROM download"
+echo -e "${Yellow}- Downloading Port ROM"
 Start_Time
 aria2c -x16 -s16 -j$(nproc) -U "Mozilla/5.0" -d "$GITHUB_WORKSPACE" ${URL}
-End_Time 下载移植包
-### 系统包下载结束
+End_Time "Port ROM download"
+### ROM Package Downloads Complete
 
-### 解包
-echo -e "${Red}- 开始解压系统包"
+### Unpack ROMs
+echo -e "${Red}- Starting ROM extraction"
 mkdir -p "$GITHUB_WORKSPACE"/"${device}"
 mkdir -p "$GITHUB_WORKSPACE"/images/config
 mkdir -p "$GITHUB_WORKSPACE"/zip
 
-echo -e "${Yellow}- 开始解压底包"
+echo -e "${Yellow}- Extracting Base ROM"
 Start_Time
 $a7z x "$GITHUB_WORKSPACE"/${vendor_zip_name} -o"$GITHUB_WORKSPACE"/"${device}" payload.bin >/dev/null
 rm -rf "$GITHUB_WORKSPACE"/${vendor_zip_name}
-End_Time 解压底包
+End_Time "Base ROM extraction"
 
 mkdir -p "$GITHUB_WORKSPACE"/Extra_dir
-echo -e "${Red}- 开始解底包 Payload"
+echo -e "${Red}- Extracting Base ROM Payload"
 $payload_extract -s -o "$GITHUB_WORKSPACE"/Extra_dir/ -i "$GITHUB_WORKSPACE"/"${device}"/payload.bin -X mi_ext,system,product -e -T0
 sudo rm -rf "$GITHUB_WORKSPACE"/"${device}"/payload.bin
 
-echo -e "${Yellow}- 开始解压移植包"
+echo -e "${Yellow}- Extracting Port ROM"
 Start_Time
 $a7z x "$GITHUB_WORKSPACE"/${port_zip_name} -o"$GITHUB_WORKSPACE"/images payload.bin >/dev/null
 rm -rf "$GITHUB_WORKSPACE"/${port_zip_name}
-End_Time 解压移植包
+End_Time "Port ROM extraction"
 
-echo -e "${Red}- 开始分解底包 Images"
+echo -e "${Red}- Unpacking Base ROM Images"
 for i in system_ext odm vendor; do
-  echo -e "${Yellow}- 正在分解底包: $i.img"
+  echo -e "${Yellow}- Unpacking Base ROM image: $i.img"
   cd "$GITHUB_WORKSPACE"/"${device}"
   sudo $erofs_extract -i "$GITHUB_WORKSPACE"/Extra_dir/$i.img -x -s
   rm -rf "$GITHUB_WORKSPACE"/Extra_dir/$i.img
@@ -112,23 +112,23 @@ sudo mkdir -p "$GITHUB_WORKSPACE"/"${device}"/firmware-update/
 sudo cp -rf "$GITHUB_WORKSPACE"/Extra_dir/* "$GITHUB_WORKSPACE"/"${device}"/firmware-update/
 
 cd "$GITHUB_WORKSPACE"/images
-echo -e "${Red}- 开始解移植包 Payload"
+echo -e "${Red}- Extracting Port ROM Payload"
 $payload_extract -s -o "$GITHUB_WORKSPACE"/images/ -i "$GITHUB_WORKSPACE"/images/payload.bin -X mi_ext,product,system,system_ext,odm -T0
 sudo rm -rf "$GITHUB_WORKSPACE"/images/payload.bin
 
-echo -e "${Red}- 开始分解移植包 Images"
+echo -e "${Red}- Unpacking Port ROM Images"
 for i in mi_ext product system system_ext odm; do
-  echo -e "${Yellow}- 正在分解移植包: $i"
+  echo -e "${Yellow}- Unpacking Port ROM image: $i"
   sudo $erofs_extract -i "$GITHUB_WORKSPACE"/images/$i.img -x -s
   rm -rf "$GITHUB_WORKSPACE"/images/$i.img
 done
-### 解包结束
+### Unpacking Complete
 
-### 写入变量
-echo -e "${Red}- 开始写入变量"
+### Write Environment Variables
+echo -e "${Red}- Writing environment variables"
 
 echo "build_time=$build_time" >> "$GITHUB_ENV"
-echo -e "${Blue}- 构建日期: $build_time"
+echo -e "${Blue}- Build Date: $build_time"
 
 odm_build_prop="$GITHUB_WORKSPACE/images/odm/etc/build.prop"
 model=$(grep '^ro.product.odm.marketname=' "$odm_build_prop" | head -n1 | cut -d'=' -f2-)
@@ -139,109 +139,109 @@ model=$(grep '^ro.product.odm.marketname=' "$odm_build_prop" | head -n1 | cut -d
   echo "EOF"
 } >> "$GITHUB_ENV"
 
-echo -e "${Blue}- 移植包机型: $model"
+echo -e "${Blue}- Port Device Model: $model"
 
 echo "port_os_version=$port_os_version" >> "$GITHUB_ENV"
-echo -e "${Blue}- 移植包版本: $port_os_version"
+echo -e "${Blue}- Port ROM Version: $port_os_version"
 
 echo "vendor_os_version=$vendor_os_version" >> "$GITHUB_ENV"
 
 system_build_prop=$(find "$GITHUB_WORKSPACE/images/system/system/" -maxdepth 1 -type f -name "build.prop" | head -n 1)
 
 port_security_patch=$(grep '^ro.build.version.security_patch=' "$system_build_prop" | cut -d'=' -f2-)
-echo -e "${Blue}- 移植包安全补丁版本: $port_security_patch"
+echo -e "${Blue}- Port Security Patch: $port_security_patch"
 echo "port_security_patch=$port_security_patch" >> "$GITHUB_ENV"
 
 vendor_build_prop="$GITHUB_WORKSPACE/${device}/vendor/build.prop"
 vendor_security_patch=$(grep '^ro.vendor.build.security_patch=' "$vendor_build_prop" | cut -d'=' -f2-)
-echo -e "${Blue}- 底包安全补丁版本: $vendor_security_patch"
+echo -e "${Blue}- Base Security Patch: $vendor_security_patch"
 echo "vendor_security_patch=$vendor_security_patch" >> "$GITHUB_ENV"
 
 port_base_line=$(grep '^ro.system.build.id=' "$system_build_prop" | cut -d'=' -f2-)
-echo -e "${Blue}- 移植包基线版本: $port_base_line"
+echo -e "${Blue}- Port Baseline Version: $port_base_line"
 echo "port_base_line=$port_base_line" >> "$GITHUB_ENV"
 
 system_ext_build_prop="$GITHUB_WORKSPACE/${device}/system_ext/etc/build.prop"
 origin_base_line=$(grep '^ro.system_ext.build.id=' "$system_ext_build_prop" | cut -d'=' -f2-)
-echo -e "${Blue}- 底包基线版本: $origin_base_line"
+echo -e "${Blue}- Base Baseline Version: $origin_base_line"
 echo "origin_base_line=$origin_base_line" >> "$GITHUB_ENV"
 
 vendor_base_line=$(grep '^ro.vendor.build.id=' "$vendor_build_prop" | cut -d'=' -f2-)
-echo -e "${Blue}- 底包vendor基线版本: $vendor_base_line"
+echo -e "${Blue}- Base Vendor Baseline Version: $vendor_base_line"
 echo "vendor_base_line=$vendor_base_line" >> "$GITHUB_ENV"
 
-### 功能修复
-echo -e "${Red}- 开始功能修复"
+### Feature & Bug Fixes
+echo -e "${Red}- Starting feature and bug fixes"
 Start_Time
 
-# 去除 AVB2.0 校验
-echo -e "${Red}- 去除 AVB2.0 校验"
+# Disable AVB 2.0 verification
+echo -e "${Red}- Disabling AVB 2.0 verification"
 "$GITHUB_WORKSPACE"/tools/vbmeta-disable-verification "$GITHUB_WORKSPACE"/"${device}"/firmware-update/vbmeta.img
 "$GITHUB_WORKSPACE"/tools/vbmeta-disable-verification "$GITHUB_WORKSPACE"/"${device}"/firmware-update/vbmeta_system.img
 
-# 替换 fstab (EROFS 版本)
+# Replace fstab (EROFS version)
 mv -f "$GITHUB_WORKSPACE"/"${device}"_files/fstab.qcom.erofs "$GITHUB_WORKSPACE"/"${device}"_files/fstab.qcom
 
-# 移除 mi_ext 和 pangu (fstab)
-echo -e "${Yellow}- 移除 mi_ext 和 pangu (fstab)"
+# Remove mi_ext and pangu entries from fstab
+echo -e "${Yellow}- Removing mi_ext and overlay entries from fstab"
 sudo sed -i "/mi_ext/d" "$GITHUB_WORKSPACE"/"${device}"_files/fstab.qcom
 sudo sed -i "/overlay/d" "$GITHUB_WORKSPACE"/"${device}"_files/fstab.qcom
 
-# 替换 Vendor 的 fstab
+# Replace Vendor fstab
 sudo cp -f "$GITHUB_WORKSPACE"/"${device}"_files/fstab.qcom "$GITHUB_WORKSPACE"/"${device}"/vendor/etc/fstab.qcom
 
-# 处理 AnyKernel3 内核包
-echo -e "${Red}- 解压 AnyKernel3 内核包"
+# Process AnyKernel3 kernel package
+echo -e "${Red}- Extracting AnyKernel3 kernel package"
 mkdir -p "$GITHUB_WORKSPACE/kernel"
 unzip -o "$GITHUB_WORKSPACE/"${device}"_files/"${device}"_kernel.zip" -d "$GITHUB_WORKSPACE/kernel"
 
-# 解包 boot
-echo -e "${Red}- 解包 boot.img"
+# Unpack boot.img
+echo -e "${Red}- Unpacking boot.img"
 mkdir -p "$GITHUB_WORKSPACE/boot_unpack"
 cd "$GITHUB_WORKSPACE/boot_unpack"
 "$magiskboot" unpack "$GITHUB_WORKSPACE/${device}/firmware-update/boot.img"
 
-# 解包 vendor_boot
-echo -e "${Red}- 解包 vendor_boot.img"
+# Unpack vendor_boot.img
+echo -e "${Red}- Unpacking vendor_boot.img"
 mkdir -p "$GITHUB_WORKSPACE/vendor_boot_unpack"
 cd "$GITHUB_WORKSPACE/vendor_boot_unpack"
 "$magiskboot" unpack "$GITHUB_WORKSPACE/${device}/firmware-update/vendor_boot.img"
 
-# 替换 kernel
-echo -e "${Red}- 替换 kernel"
+# Replace kernel Image
+echo -e "${Red}- Replacing kernel"
 cd "$GITHUB_WORKSPACE/boot_unpack"
 [ -f "$GITHUB_WORKSPACE/kernel/Image" ] && cp -f "$GITHUB_WORKSPACE/kernel/Image" kernel
 
-# 替换 dtb
-echo -e "${Red}- 替换 dtb"
+# Replace dtb
+echo -e "${Red}- Replacing dtb"
 cd "$GITHUB_WORKSPACE/vendor_boot_unpack"
 [ -f "$GITHUB_WORKSPACE/kernel/dtb" ] && cp -f "$GITHUB_WORKSPACE/kernel/dtb" dtb
 
-# 重新打包 boot.img
-echo -e "${Red}- 重新打包 boot.img"
+# Repack boot.img
+echo -e "${Red}- Repacking boot.img"
 cd "$GITHUB_WORKSPACE/boot_unpack"
 "$magiskboot" repack "$GITHUB_WORKSPACE/${device}/firmware-update/boot.img"
 mv -f new-boot.img "$GITHUB_WORKSPACE/${device}/firmware-update/boot.img"
 
-# 重新打包 vendor_boot.img
-echo -e "${Red}- 重新打包 vendor_boot.img"
+# Repack vendor_boot.img
+echo -e "${Red}- Repacking vendor_boot.img"
 cd "$GITHUB_WORKSPACE/vendor_boot_unpack"
 "$magiskboot" repack "$GITHUB_WORKSPACE/${device}/firmware-update/vendor_boot.img"
 mv -f new-boot.img "$GITHUB_WORKSPACE/${device}/firmware-update/vendor_boot.img"
 
-# 替换 dtbo
-echo -e "${Red}- 替换 dtbo.img"
+# Replace dtbo.img
+echo -e "${Red}- Replacing dtbo.img"
 [ -f "$GITHUB_WORKSPACE/kernel/dtbo.img" ] && cp -f "$GITHUB_WORKSPACE/kernel/dtbo.img" "$GITHUB_WORKSPACE/${device}/firmware-update/dtbo.img"
 
-# 内置 Recovery
-echo -e "${Red}- 内置 Recovery"
+# Embed Custom Recovery
+echo -e "${Red}- Embedding Recovery"
 if [ -f "$GITHUB_WORKSPACE"/"${device}"_files/"${device}"_recovery.zip ]; then
-  echo -e "${Yellow}- 解压 Recovery 镜像"
+  echo -e "${Yellow}- Extracting Recovery image"
   mkdir -p "$GITHUB_WORKSPACE"/recovery_temp
   unzip -o "$GITHUB_WORKSPACE"/"${device}"_files/"${device}"_recovery.zip -d "$GITHUB_WORKSPACE"/recovery_temp
   
   if [ -f "$GITHUB_WORKSPACE"/recovery_temp/recovery.img ]; then
-    echo -e "${Yellow}- 解包 Recovery 镜像获取 ramdisk.cpio"
+    echo -e "${Yellow}- Unpacking Recovery image to extract ramdisk.cpio"
     cd "$GITHUB_WORKSPACE"/recovery_temp
     "$magiskboot" unpack recovery.img
     cp -f "$GITHUB_WORKSPACE"/recovery_temp/ramdisk.cpio "$GITHUB_WORKSPACE"/tools/ramdisk.cpio
@@ -261,41 +261,41 @@ if [ -f "$GITHUB_WORKSPACE"/"${device}"_files/"${device}"_recovery.zip ]; then
     rm -rf "$GITHUB_WORKSPACE"/recovery_temp
     rm -f "$GITHUB_WORKSPACE"/tools/ramdisk.cpio
   else
-    echo -e "${Yellow}- 警告: recovery.img 不存在，跳过内置 Recovery"
+    echo -e "${Yellow}- Warning: recovery.img not found, skipping Recovery integration"
     rm -rf "$GITHUB_WORKSPACE"/recovery_temp
   fi
 else
-  echo -e "${Yellow}- 警告: ${device}_recovery.zip 不存在，跳过内置 Recovery"
+  echo -e "${Yellow}- Warning: ${device}_recovery.zip not found, skipping Recovery integration"
 fi
 
-# 清理临时目录
+# Clean temporary directories
 rm -rf "$GITHUB_WORKSPACE"/boot_unpack
 rm -rf "$GITHUB_WORKSPACE"/vendor_boot_unpack
 rm -rf "$GITHUB_WORKSPACE"/kernel
 
-# 替换 Overlay 叠加层
-echo -e "${Red}- 替换 Overlay 叠加层"
+# Replace Overlays
+echo -e "${Red}- Replacing Overlays"
 sudo unzip -o -q "$GITHUB_WORKSPACE"/"${device}"_files/overlay.zip -d "$GITHUB_WORKSPACE"/images/product/overlay
 
-# 添加 device_features 文件
-echo -e "${Red}- 添加 device_features 文件"
+# Add device_features files
+echo -e "${Red}- Adding device_features files"
 sudo rm -rf "$GITHUB_WORKSPACE"/images/product/etc/device_features/*
 sudo unzip -o -q "$GITHUB_WORKSPACE"/"${device}"_files/features.zip -d "$GITHUB_WORKSPACE"/images/product/etc/device_features/
 
-# 添加 zram 1:1 白名单
-echo -e "${Red}- 添加 zram 1:1 白名单"
+# Add ZRAM 1:1 whitelist
+echo -e "${Red}- Adding ZRAM 1:1 whitelist"
 sudo rm -rf "$GITHUB_WORKSPACE"/images/system_ext/etc/perfinit_bdsize_zram.conf
 sudo cp -f "$GITHUB_WORKSPACE"/"${device}"_files/perfinit_bdsize_zram.conf "$GITHUB_WORKSPACE"/images/system_ext/etc
 
-### 统一 build.prop
-echo -e "${Red}- 统一 build.prop"
+### Unify build.prop
+echo -e "${Red}- Unifying build.prop"
 
 sudo sed -i \
   -e "s/^ro\.build\.maintainer=.*/ro.build.maintainer=AviderMin/" \
   -e "s/^ro\.build\.contributors=.*/ro.build.contributors=YuKongA,Kyuofox,lingqiqi5211/" \
   "$GITHUB_WORKSPACE/images/system/system/build.prop"
 
-### 批量处理
+### Batch Process build.prop
 sudo find "$GITHUB_WORKSPACE/images/" \
   -path "$GITHUB_WORKSPACE/images/mi_ext" -prune -o \
   -type f -name 'build.prop' -print | while read -r port_build_prop; do
@@ -310,7 +310,7 @@ sudo find "$GITHUB_WORKSPACE/images/" \
 
 done
 
-# EROFS 特定修改
+# EROFS-specific modifications
 for erofs_build_prop in $(sudo find "$GITHUB_WORKSPACE"/images/ -type f -name 'build.prop' 2>/dev/null | xargs grep -rl 'ext4' | sort); do
   sudo sed -i 's/ext4//g' "$erofs_build_prop"
 done
@@ -326,12 +326,12 @@ sudo find "$GITHUB_WORKSPACE"/images/product/ -name 'build.prop' | while read -r
     sed -i "s/\(.*\.build\.fingerprint=.*\/\)$mod_device\(\/.*\)/\1munch\2/g" "$build_prop"
 done
 
-# 清除套壳应用
+# Remove wrapper / system app uninstall restrictions
 mi_ext_build_iick=$(find "$GITHUB_WORKSPACE"/images/ -type f -name 'build.prop' 2>/dev/null | xargs grep -rl "ro.miui.support.system.app.uninstall.v2=true" | sort)
 if [ -n "$mi_ext_build_iick" ]; then
-  echo -e "${Red}- 开始清除套壳应用"
+  echo -e "${Red}- Removing system app uninstall restrictions"
   for ext_build in $(find "$GITHUB_WORKSPACE"/images/ -type f -name 'build.prop' 2>/dev/null | xargs grep -rl "ro.miui.support.system.app.uninstall.v2" | sort); do
-    echo -e "${Yellow}- 定位到文件: $ext_build"
+    echo -e "${Yellow}- Found target file: $ext_build"
     sed -i "/ro.miui.support.system.app.uninstall.v2/d" "$ext_build"
   done
   find "$GITHUB_WORKSPACE"/images/mi_ext/ -type f -iname "*miui-uninstall*" -exec rm -f {} \;
@@ -339,13 +339,13 @@ if [ -n "$mi_ext_build_iick" ]; then
   for files in MIUISecurityManager MIUIThemeStore; do
     appsui=$(find "$GITHUB_WORKSPACE"/images/product/data-app/ -type d -iname "*${files}*")
     if [ -n "$appsui" ]; then
-      echo -e "${Yellow}- 得到精简目录: $appsui"
+      echo -e "${Yellow}- Found directory to debloat: $appsui"
       rm -rf "$appsui"
     fi
   done
 fi
 
-# 添加性能等级支持
+# Add media performance class support
 for odm_build_prop in $(sudo find "$GITHUB_WORKSPACE"/"${device}"/odm -type f -name "build.prop"); do
   sudo sed -i ''"$(sudo sed -n '/ro.odm.build.version.sdk/=' "$odm_build_prop")"'a ro.odm.build.media_performance_class=33' "$odm_build_prop"
 done
@@ -356,42 +356,42 @@ sudo sed -i 's/ro.vendor.build.security_patch=[^*]*/ro.vendor.build.security_pat
 rom_name=$(sudo cat "$GITHUB_WORKSPACE"/images/product/etc/build.prop | grep 'ro.product.product.name=' | cut -d '=' -f 2)
 sudo sed -i 's/'"$rom_name"'/munch/' "$GITHUB_WORKSPACE"/images/product/etc/build.prop
 
-# 替换小米 13 的部分震动效果
-echo -e "${Red}- 移植小米 13 的清理震动效果"
+# Port Xiaomi 13 haptic vibration effects
+echo -e "${Red}- Porting Xiaomi 13 haptic vibration firmware"
 sudo unzip -o -q "$GITHUB_WORKSPACE"/"${device}"_files/vibrator_firmware.zip -d "$GITHUB_WORKSPACE"/"${device}"/vendor/firmware/
 
-# 精简部分应用
-echo -e "${Red}- 精简部分应用"
+# Debloat unnecessary apps
+echo -e "${Red}- Debloating unnecessary apps"
 apps=("MIGalleryLockscreen" "MIpay" "MIUIDriveMode" "MIUIDuokanReader" "MIUIGameCenter" "MIUINewHome" "MIUIYoupin" "MIUIHuanJi" "MIUIMiDrive" "MIUIVirtualSim" "ThirdAppAssistant" "XMRemoteController" "MIUIVipAccount" "MiuiScanner" "Xinre" "SmartHome" "MiShop" "MiRadio" "MIUICompass" "BaiduIME" "iflytek.inputmethod" "MIService" "MIUIEmail" "MIUIVideo" "MIUIMusicT" "Health" "iFlytekIME" "OS2VipAccount")
 for app in "${apps[@]}"; do
   appsui=$(sudo find "$GITHUB_WORKSPACE"/images/product/data-app/ -type d -iname "*${app}*")
   if [[ -n $appsui ]]; then
-    echo -e "${Yellow}- 找到精简目录: $appsui"
+    echo -e "${Yellow}- Found directory to debloat: $appsui"
     sudo rm -rf "$appsui"
   fi
 done
 
-# 移除无用组件
-echo -e "${Red}- 移除无用组件"
+# Remove unused system components
+echo -e "${Red}- Removing unused system components"
 apps=("MiAONService" "messaging" "EidService" "BSGameCenter" "subscreencenter")
 for app in "${apps[@]}"; do
   appsui=$(sudo find "$GITHUB_WORKSPACE"/images/product/app/ -type d -iname "*${app}*")
   if [[ -n $appsui ]]; then
-    echo -e "${Yellow}- 找到精简目录: $appsui"
+    echo -e "${Yellow}- Found directory to remove: $appsui"
     sudo rm -rf "$appsui"
   fi
 done
 
-# 分辨率修改
+# Modify screen density
 Find_character() {
   FIND_FILE="$1"
   FIND_STR="$2"
   if grep -q "$FIND_STR" "$FIND_FILE"; then
     Character_present=true
-    echo -e "${Yellow}- 找到指定字符: $2"
+    echo -e "${Yellow}- Found string: $2"
   else
     Character_present=false
-    echo -e "${Yellow}- !未找到指定字符: $2"
+    echo -e "${Yellow}- !String not found: $2"
   fi
 }
 
@@ -402,7 +402,7 @@ else
   sudo sed -i ''"$(sudo sed -n '/ro.miui.notch/=' "$GITHUB_WORKSPACE"/images/product/etc/build.prop)"'a persist.miui.density_v2=440' "$GITHUB_WORKSPACE"/images/product/etc/build.prop
 fi
 
-# Millet 修复
+# Millet fix
 Find_character "$GITHUB_WORKSPACE"/images/product/etc/build.prop ro.millet.netlink
 if [[ $Character_present == true ]]; then
   sudo sed -i 's/ro.millet.netlink=[^*]*/ro.millet.netlink=30/' "$GITHUB_WORKSPACE"/images/product/etc/build.prop
@@ -410,93 +410,93 @@ else
   sudo sed -i ''"$(sudo sed -n '/ro.miui.notch/=' "$GITHUB_WORKSPACE"/images/product/etc/build.prop)"'a ro.millet.netlink=30' "$GITHUB_WORKSPACE"/images/product/etc/build.prop
 fi
 
-# 移除自适应刷新率 Pro
+# Remove Adaptive Refresh Rate Pro
 Find_character "$GITHUB_WORKSPACE"/images/product/etc/build.prop "ro.display.enable_pwm_switch"
 if [[ $Character_present == true ]]; then
   sudo sed -i "/ro.display.enable_pwm_switch=true/d" "$GITHUB_WORKSPACE"/images/product/etc/build.prop
 fi
 
-# 迁移 Rust 应用权限文件
+# Migrate Rust runtime permissions file
 src="$GITHUB_WORKSPACE"/images/mi_ext/product/etc/permissions/hyperos.rustruntime_v3.xml
 dst="$GITHUB_WORKSPACE"/images/product/etc/permissions/hyperos.rustruntime_v3.xml
 if [ -f "$src" ]; then
-  echo -e "${Yellow}- 已找到并迁移 Rust 运行时权限文件: $src -> $dst"
+  echo -e "${Yellow}- Found and migrating Rust runtime permissions file: $src -> $dst"
   sudo mkdir -p "$(dirname "$dst")"
   sudo mv -f "$src" "$dst"
 fi
 
-# 修复 Aod 异常
-echo -e "${Red}- 修复 Aod 异常"
+# Fix AOD issues
+echo -e "${Red}- Fixing AOD issues"
 sudo rm -rf "$GITHUB_WORKSPACE"/images/product/priv-app/MIUIAod
 sudo unzip -o -q "$GITHUB_WORKSPACE"/"${device}"_files/aod.zip -d "$GITHUB_WORKSPACE"/images/product/priv-app/
 
-# 禁用 Dolby AC4 解码
-echo -e "${Red}- 禁用 Dolby AC4 解码"
+# Disable Dolby AC4 decoding
+echo -e "${Red}- Disabling Dolby AC4 decoding"
 sudo rm -rf "$GITHUB_WORKSPACE"/"${device}"/vendor/etc/media_codecs_dolby_audio.xml
 sudo cp -f "$GITHUB_WORKSPACE"/"${device}"_files/media_codecs_dolby_audio.xml "$GITHUB_WORKSPACE"/"${device}"/vendor/etc/
 
-# 桌面权限异常修复
+# Fix Launcher permissions issue
 desktop=$(sudo find "$GITHUB_WORKSPACE"/images/mi_ext/ -type f -name "system_launcher_private_permission.xml")
 if [ -n "$desktop" ]; then
-  echo -e "${Red}- 桌面权限异常修复"
-  echo -e "${Yellow}- 找到文件: $desktop"
+  echo -e "${Red}- Fixing Launcher permissions issue"
+  echo -e "${Yellow}- Found file: $desktop"
   sudo mv -f "$desktop" "$GITHUB_WORKSPACE"/images/product/etc/permissions/
 fi
 
-# 补全 IMS 配置
+# Complete IMS configuration
 xml=$(sudo find "$GITHUB_WORKSPACE"/images/mi_ext/product/ -type f -name "vendor_miui.xml")
-echo -e "${Red}- 补全 IMS 配置"
+echo -e "${Red}- Completing IMS configuration"
 sudo mv -f "$xml" "$GITHUB_WORKSPACE"/images/product/etc/
 
-# 分辨率修复
-echo -e "${Red}- 修复分辨率异常"
+# Fix display resolution issues
+echo -e "${Red}- Fixing display resolution issues"
 sudo find "$GITHUB_WORKSPACE"/images/ -type f -name 'build.prop' | while read -r file; do
-  echo -e "${Yellow}- 处理文件: $file"
+  echo -e "${Yellow}- Processing file: $file"
   sed -i '/ro\.sf\.lcd_sec_density/d' "$file"
   if grep -q '^ro\.sf\.lcd_density=' "$file"; then
     sed -i 's/^ro\.sf\.lcd_density=.*/ro.sf.lcd_density=440/' "$file"
   fi
 done
 
-# 精简无用配置
-echo -e "${Red}- 精简无用配置"
+# Clean unused configurations
+echo -e "${Red}- Cleaning unused configurations"
 keywords=("thermal.iec")
 sudo find "$GITHUB_WORKSPACE"/images/ -type f -name 'build.prop' -print | while read -r port_build_prop; do
   for keyword in "${keywords[@]}"; do
     while IFS= read -r line; do
       if [[ "$line" == *"$keyword"* ]]; then
-        echo -e "${Yellow}- 找到指定字符: $line"
+        echo -e "${Yellow}- Found target line: $line"
         sudo sed -i "/$line/d" "$port_build_prop"
       fi
     done < "$port_build_prop"
   done
 done
 
-# 替换相机标定
-echo -e "${Red}- 替换相机标定"
+# Replace camera calibration files
+echo -e "${Red}- Replacing camera calibration files"
 sudo unzip -o -q "$GITHUB_WORKSPACE"/"${device}"_files/CameraTools_beta.zip -d "$GITHUB_WORKSPACE"/images/product/app/
 
-# 替换 Rust 相册
-echo -e "${Red}- 替换 Rust 相册"
+# Replace Rust Gallery
+echo -e "${Red}- Replacing Rust Gallery"
 sudo unzip -o -q "$GITHUB_WORKSPACE"/"${device}"_files/Gallery.zip -d "$GITHUB_WORKSPACE"/images/product/data-app/
 
-# 部分机型指纹支付相关服务存在于 Product，需要清除
-echo -e "${Red}- 清除多余指纹支付服务"
+# Remove redundant fingerprint payment services in Product
+echo -e "${Red}- Removing redundant fingerprint payment services"
 for files in IFAAService MipayService SoterService TimeService; do
   appsui=$(sudo find "$GITHUB_WORKSPACE"/images/product/ -type d -iname "*${files}*")
   if [[ -n "$appsui" ]]; then
-    echo -e "${Yellow}- 找到服务目录: $appsui"
+    echo -e "${Yellow}- Found service directory: $appsui"
     sudo rm -rf "$appsui"
   fi
 done
 
-# 占位广告应用
-echo -e "${Red}- 占位广告应用"
+# Replace MSA ad service with stub APK
+echo -e "${Red}- Replacing MSA ad service with stub"
 sudo rm -rf "$GITHUB_WORKSPACE"/images/product/app/MSA/*
 sudo cp -f "$GITHUB_WORKSPACE"/"${device}"_files/MSA.apk "$GITHUB_WORKSPACE"/images/product/app/MSA
 
-# 禁用设备硬件编解码器
-echo -e "${Red}- 禁用设备硬件编解码器"
+# Disable hardware thumbnail codecs
+echo -e "${Red}- Disabling hardware thumbnail codecs"
 system_build_prop=$(sudo find "$GITHUB_WORKSPACE"/images/system/system/ -type f -name "build.prop")
 system_keyvalues=(
   "media.stagefright.thumbnail.prefer_hw_codecs=false"
@@ -514,8 +514,8 @@ for kv in "${system_keyvalues[@]}"; do
   fi
 done
 
-# 添加 Props
-echo -e "${Red}- 添加 Props"
+# Add performance and display Props
+echo -e "${Red}- Adding performance and display Props"
 product_build_prop=$(sudo find "$GITHUB_WORKSPACE"/images/product/ -type f -name "build.prop")
 keyvalues=(
   "ro.vendor.audio.dolby.spatial.profile=dynamic"
@@ -570,87 +570,87 @@ for kv in "${keyvalues[@]}"; do
   fi
 done
 
-# 启用 AutoSingleLayer
-echo -e "${Red}- 启用 AutoSingleLayer"
+# Enable AutoSingleLayer
+echo -e "${Red}- Enabling AutoSingleLayer"
 for vendor_build_prop in $(sudo find "$GITHUB_WORKSPACE"/"${device}"/ -type f -name "*build.prop"); do
   sudo sed -i 's/debug.sf.latch_unsignaled=[^*]*/debug.sf.latch_unsignaled='0'/' "${vendor_build_prop}"
   sudo sed -i 's/debug.sf.auto_latch_unsignaled=[^*]*/debug.sf.auto_latch_unsignaled='1'/' "${vendor_build_prop}"
 done
 
-# 常规修改
+# General modifications
 sudo rm -rf "$GITHUB_WORKSPACE"/"${device}"/vendor/recovery-from-boot.p
 sudo rm -rf "$GITHUB_WORKSPACE"/"${device}"/vendor/bin/install-recovery.sh
 sudo unzip -o -q "$GITHUB_WORKSPACE"/tools/flashtools.zip -d "$GITHUB_WORKSPACE"/images
 
-# 相机修复
-echo -e "${Red}- 相机修复"
+# Camera fix
+echo -e "${Red}- Applying Camera fix"
 sudo rm -rf "$GITHUB_WORKSPACE"/images/product/priv-app/MiuiCamera/*
 sudo cat "$GITHUB_WORKSPACE"/"${device}"_files/MiuiCamera.apk.1 "$GITHUB_WORKSPACE"/"${device}"_files/MiuiCamera.apk.2 "$GITHUB_WORKSPACE"/"${device}"_files/MiuiCamera.apk.3 >"$GITHUB_WORKSPACE"/"${device}"_files/MiuiCamera.apk
 sudo cp -f "$GITHUB_WORKSPACE"/"${device}"_files/MiuiCamera.apk "$GITHUB_WORKSPACE"/images/product/priv-app/MiuiCamera/
 
-# 修复卡第一屏
-echo -e "${Red}- 修复卡第一屏"
+# Fix bootloop on splash screen
+echo -e "${Red}- Fixing splash screen bootloop"
 sudo find "$GITHUB_WORKSPACE"/images/product/ -name 'build.prop' | while read -r build_prop; do
   sed -i 's/persist\.sys\.enhance_vkpipelinecache\.enable=true/persist.sys.enhance_vkpipelinecache.enable=false/g' "$build_prop"
 done
 
-# 第一屏重启修复 - 补全 apex
-echo -e "${Red}- 补全 apex"
+# Fix splash screen reboot - Complete apex modules
+echo -e "${Red}- Completing apex modules"
 sudo unzip -o -q "$GITHUB_WORKSPACE"/"${device}"_files/apex.zip -d "$GITHUB_WORKSPACE"/images/system_ext/apex/
 sudo unzip -o -q "$GITHUB_WORKSPACE"/"${device}"_files/apex_ext.zip -d "$GITHUB_WORKSPACE"/images/system_ext/apex/
 
-# 修复开机设备错误弹窗
-echo -e "${Red}- 修复开机设备错误弹窗"
+# Fix device mismatch popup on boot
+echo -e "${Red}- Fixing boot device mismatch popup"
 cp -f "$GITHUB_WORKSPACE"/"${device}"_files/manifest.xml "$GITHUB_WORKSPACE"/images/system_ext/etc/vintf/
 
-# 修复基带丢失
-echo -e "${Red}- 修复基带丢失"
+# Fix missing baseband
+echo -e "${Red}- Fixing missing baseband"
 sudo unzip -o -q "$GITHUB_WORKSPACE"/"${device}"_files/lyra.zip -d "$GITHUB_WORKSPACE"/images/product/app/
 
-# 替换开机动画
-echo -e "${Red}- 替换开机动画"
+# Replace boot animation
+echo -e "${Red}- Replacing boot animation"
 sudo rm -rf "$GITHUB_WORKSPACE"/images/product/media/bootanimation.zip
 sudo mv -f "$GITHUB_WORKSPACE"/"${device}"_files/bootanimation.zip "$GITHUB_WORKSPACE"/images/product/media
 
-# 人脸修复
-echo -e "${Red}- 人脸修复"
+# Face unlock fix
+echo -e "${Red}- Applying Face Unlock fix"
 sudo unzip -o -q "$GITHUB_WORKSPACE"/"${device}"_files/face.zip -d "$GITHUB_WORKSPACE"/images/product/app/
 
-# 修复自动亮度/移除高温降亮度
-echo -e "${Red}- 自动亮度修复"
+# Fix auto-brightness / disable thermal brightness throttling
+echo -e "${Red}- Fixing auto-brightness"
 sudo rm -rf "$GITHUB_WORKSPACE"/images/product/etc/displayconfig/*
 sudo unzip -o -q "$GITHUB_WORKSPACE"/"${device}"_files/displayconfig.zip -d "$GITHUB_WORKSPACE"/images/product/etc/displayconfig/
 
-# 修复机型为 POCO 时最近任务崩溃
-echo -e "${Red}- 修复机型为 POCO 时最近任务崩溃"
+# Fix recent tasks crash when model is set to POCO
+echo -e "${Red}- Fixing recent tasks crash on POCO model"
 sudo sed -i 's/com.mi.android.globallauncher/com.miui.home/' "$GITHUB_WORKSPACE"/images/system_ext/etc/init/init.miui.ext.rc
 
-# NFC 修复
-echo -e "${Red}- NFC 修复"
+# NFC fix
+echo -e "${Red}- Applying NFC fix"
 nfcnq=$(sudo find "$GITHUB_WORKSPACE"/images/ -type f -name "NQNfcNci.apk")
 if [ ! -f "$nfcnq" ]; then
   sudo unzip -o -q "$GITHUB_WORKSPACE"/"${device}"_files/nfc_app.zip -d "$GITHUB_WORKSPACE"/images/product/pangu/system/app/
   sudo unzip -o -q "$GITHUB_WORKSPACE"/"${device}"_files/nfc_framework.zip -d "$GITHUB_WORKSPACE"/images/product/pangu/system/
 fi
 
-# 删除多余的 NFC 服务
-echo -e "${Red}- 删除多余的 NFC 服务"
+# Remove redundant NFC services
+echo -e "${Red}- Removing redundant NFC services"
 keywords=("Nfc_st" "com.st.android.nfc_extensions" "StNfcExtensionService")
 for kw in "${keywords[@]}"; do
     find "$GITHUB_WORKSPACE"/images/ -depth -type d -iname "*${kw}*" -exec rm -rf {} +
 done
 
-# 移除 mi_ext 和 pangu (product)
+# Merge pangu into system
 pangu="$GITHUB_WORKSPACE"/images/product/pangu/system
 sudo find "$pangu" -type d | sed "s|$pangu|/system/system|g" | sed 's/$/ u:object_r:system_file:s0/' >>"$GITHUB_WORKSPACE"/images/config/system_file_contexts
 sudo find "$pangu" -type f | sed 's/\./\\./g' | sed "s|$pangu|/system/system|g" | sed 's/$/ u:object_r:system_file:s0/' >>"$GITHUB_WORKSPACE"/images/config/system_file_contexts
 sudo cp -rf "$GITHUB_WORKSPACE"/images/product/pangu/system/* "$GITHUB_WORKSPACE"/images/system/system/
 sudo rm -rf "$GITHUB_WORKSPACE"/images/product/pangu/system/*
 
-# 补全移除 mi_ext 和 pangu 后所缺失的叠加层
-echo -e "${Red}- 补全叠加层"
+# Restore missing overlays after removing mi_ext and pangu
+echo -e "${Red}- Restoring overlays"
 find "$GITHUB_WORKSPACE"/images/mi_ext/product/overlay -type f -name "*.apk" | while read -r overlays; do
-  echo -e "${Yellow}- 找到文件: $overlays"
+  echo -e "${Yellow}- Found overlay file: $overlays"
   if [[ "$overlays" == *MiuiStkResOverlay.apk ]]; then
     file_size=$(stat -c %s "$overlays")
   fi
@@ -661,8 +661,8 @@ find "$GITHUB_WORKSPACE"/images/mi_ext/product/overlay -type f -name "*.apk" | w
   fi
 done
 
-# 系统更新获取更新路径对齐
-echo -e "${Red}- 系统更新获取更新路径对齐"
+# Align OTA update path
+echo -e "${Red}- Aligning OTA update path"
 for mod_device_build in $(sudo find "$GITHUB_WORKSPACE"/images/ -type f -name 'build.prop' 2>/dev/null | xargs grep -rl 'ro.product.mod_device=' | sort); do
   if echo "${date}" | grep -q "XM" || echo "${date}" | grep -q "DEV"; then
     sudo sed -i 's/ro.product.mod_device=[^*]*/ro.product.mod_device=munch/' "$mod_device_build"
@@ -671,16 +671,16 @@ for mod_device_build in $(sudo find "$GITHUB_WORKSPACE"/images/ -type f -name 'b
   fi
 done
 
-# 补全版本信息
-echo -e "${Red}- 补全版本信息"
+# Complete version information
+echo -e "${Red}- Completing version information"
 product_build_prop=$(sudo find "$GITHUB_WORKSPACE"/images/product/ -type f -name "build.prop")
 mi_ext_build_prop=$(sudo find "$GITHUB_WORKSPACE"/images/mi_ext/ -type f -name "build.prop")
 while IFS= read -r line; do
-  echo -e "${Yellow}- 找到字符: $line"
+  echo -e "${Yellow}- Found string: $line"
   sudo sed -i "/ro.product.build.version.sdk_full/a\\$line" "$product_build_prop"
 done < "$mi_ext_build_prop"
 
-# 修复贴贴分享 (OS3.1及以上)
+# Fix Tap-to-Share (OS 3.1 and above)
 sudo mkdir -p "$GITHUB_WORKSPACE"/images/system/mi_ext/product/etc/cust_features
 sudo mv "$GITHUB_WORKSPACE"/images/mi_ext/product/etc/cust_features/* "$GITHUB_WORKSPACE"/images/system/mi_ext/product/etc/cust_features
 sudo cp -rf "$GITHUB_WORKSPACE"/"${device}"_files/device_features.xml -d "$GITHUB_WORKSPACE"/images/system/mi_ext/product/etc/cust_features/
@@ -688,8 +688,8 @@ sudo sed -i "/ro.vendor.nfc.mibeam/d" "$GITHUB_WORKSPACE"/"${device}"/vendor/bui
 sudo sed -i ''"$(sudo sed -n '/ro.vendor.nfc.repair/=' "$GITHUB_WORKSPACE"/"${device}"/vendor/build.prop)"'a ro.vendor.nfc.mitouch=1' "$GITHUB_WORKSPACE"/"${device}"/vendor/build.prop
 sudo find "$GITHUB_WORKSPACE"/"${device}"/vendor/etc/permissions -type f -iname "*beam*.xml" -delete
 
-# 替换更改文件/删除多余文件
-echo -e "${Red}- 替换更改文件/删除多余文件"
+# Replace modified files and clean up redundant files
+echo -e "${Red}- Replacing modified files and cleaning up"
 sudo rm -rf "$GITHUB_WORKSPACE"/images/odm
 sudo rm -rf "$GITHUB_WORKSPACE"/images/config/*odm*
 sudo rm -rf "$GITHUB_WORKSPACE"/"${device}"/system_ext
@@ -698,22 +698,22 @@ sudo cp -r "$GITHUB_WORKSPACE"/"${device}"/* "$GITHUB_WORKSPACE"/images
 sudo mv "$GITHUB_WORKSPACE"/images/firmware-update/boot.img "$GITHUB_WORKSPACE"/images/
 sudo rm -rf "$GITHUB_WORKSPACE"/"${device}"
 sudo rm -rf "$GITHUB_WORKSPACE"/"${device}"_files
-End_Time 功能修复
-### 功能修复结束
+End_Time "Feature and bug fixes"
+### Feature & Bug Fixes Complete
 
-### 生成 super.img (EROFS)
-echo -e "${Red}- 开始打包 super.img"
+### Build super.img (EROFS)
+echo -e "${Red}- Starting super.img build"
 Start_Time
 
 partitions=("mi_ext" "odm" "product" "system" "system_ext" "vendor")
 
 for partition in "${partitions[@]}"; do
-  echo -e "${Red}- 正在生成: $partition"
+  echo -e "${Red}- Building partition: $partition"
   sudo python3 "$GITHUB_WORKSPACE"/tools/fspatch.py "$GITHUB_WORKSPACE"/images/$partition "$GITHUB_WORKSPACE"/images/config/"$partition"_fs_config
   sudo python3 "$GITHUB_WORKSPACE"/tools/contextpatch.py "$GITHUB_WORKSPACE"/images/$partition "$GITHUB_WORKSPACE"/images/config/"$partition"_file_contexts None
   Start_Time
   sudo $erofs_mkfs --quiet -zlz4hc,9 -T 1230768000 --mount-point /$partition --fs-config-file "$GITHUB_WORKSPACE"/images/config/"$partition"_fs_config --file-contexts "$GITHUB_WORKSPACE"/images/config/"$partition"_file_contexts "$GITHUB_WORKSPACE"/images/$partition.img "$GITHUB_WORKSPACE"/images/$partition
-  End_Time "打包 $partition (erofs)"
+  End_Time "Packing $partition (erofs)"
   eval "$partition"_size=$(du -sb "$GITHUB_WORKSPACE"/images/$partition.img | awk {'print $1'})
   sudo rm -rf "$GITHUB_WORKSPACE"/images/$partition
 done
@@ -746,32 +746,32 @@ $lpmake --metadata-size 65536 --super-name super --block-size 4096 \
   --group qti_dynamic_partitions_b:8589934592 \
   --virtual-ab -F \
   --output "$GITHUB_WORKSPACE"/images/super.img
-End_Time "打包 super.img"
+End_Time "Building super.img"
 
 for partition in "${partitions[@]}"; do
   rm -rf "$GITHUB_WORKSPACE"/images/$partition.img
 done
-### 生成 super.img 结束
+### super.img Build Complete
 
-### 输出刷机包
-echo -e "${Red}- 开始生成刷机包"
-echo -e "${Red}- 开始压缩 super.zst"
+### Generate Flashable ROM Package
+echo -e "${Red}- Generating flashable ROM package"
+echo -e "${Red}- Compressing super.zst"
 Start_Time
 sudo find "$GITHUB_WORKSPACE"/images/ -exec touch -t 200901010000.00 {} \;
 zstd -3 -f "$GITHUB_WORKSPACE"/images/super.img -o "$GITHUB_WORKSPACE"/images/super.zst --rm
-End_Time "压缩 super.zst"
+End_Time "Compressing super.zst"
 
-echo -e "${Red}- 生成刷机包"
+echo -e "${Red}- Creating flashable zip"
 Start_Time
 sudo $a7z a "$GITHUB_WORKSPACE"/zip/${device}-2in1_full-${port_os_version}.zip "$GITHUB_WORKSPACE"/images/* >/dev/null
 sudo rm -rf "$GITHUB_WORKSPACE"/images
-End_Time "压缩卡刷包"
+End_Time "Compressing flashable zip"
 
-echo -e "${Red}- 定制 ROM 包名"
+echo -e "${Red}- Naming final ROM package"
 md5=$(md5sum "$GITHUB_WORKSPACE"/zip/${device}-2in1_full-${port_os_version}.zip)
 echo "MD5=${md5:0:32}" >>$GITHUB_ENV
 zip_md5=${md5:0:10}
 rom_name="${device}-2in1_full-${port_os_version}-user-${android_version}.0-${zip_md5}-EROFS.zip"
 sudo mv "$GITHUB_WORKSPACE"/zip/${device}-2in1_full-${port_os_version}.zip "$GITHUB_WORKSPACE"/zip/"${rom_name}"
 echo "rom_name=$rom_name" >>$GITHUB_ENV
-### 输出刷机包结束
+### Flashable ROM Package Complete
