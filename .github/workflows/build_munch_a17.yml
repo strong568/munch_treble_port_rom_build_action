@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       REF:
-        description: "Private repository branch / Commit"
+        description: "Repository branch / Commit"
         required: true
         default: "Android-17"
       URL:
@@ -60,7 +60,7 @@ jobs:
         with:
           repository: strong568/munch_treble_port_rom_build_action
           ref: ${{ inputs.REF }}
-          token: ${{ secrets.PRIVATE_TOKEN }}
+          # token: ${{ secrets.PRIVATE_TOKEN }}
           persist-credentials: false
 
       - name: Start ROM download
