@@ -5,7 +5,7 @@ on:
       REF:
         description: "Repository branch / Commit"
         required: true
-        default: "Android-17"
+        default: "Android-17-en"
       URL:
         description: "Port ROM download URL"
         required: true
