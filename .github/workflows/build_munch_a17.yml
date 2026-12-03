@@ -1,0 +1,176 @@
+name: Redmi K40S (munch) port a17
+on:
+  workflow_dispatch:
+    inputs:
+      REF:
+        description: "Private repository branch / Commit"
+        required: true
+        default: "Android-17"
+      URL:
+        description: "Port ROM download URL"
+        required: true
+        default: "https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com/OS4.0.6.0.XPCCNXM/pudding-ota_full-OS4.0.6.0.XPCCNXM-user-17.0-5d79a7942c.zip"
+      VENDOR_URL:
+        description: "Base (Vendor) ROM download URL"
+        required: true
+        default: "https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com/OS1.0.15.0.ULMCNXM/miui_MUNCH_OS1.0.15.0.ULMCNXM_945b975314_14.0.zip"
+      DECRYPTION:
+        description: "Disable forced encryption"
+        required: true
+        type: boolean
+        default: true
+      PERFECTICON:
+        description: "Enable Perfect Icons"
+        required: true
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    env:
+      PORT_ROM_URL: ${{ inputs.URL }}
+      VENDOR_ROM_URL: ${{ inputs.VENDOR_URL }}
+    steps:
+      - name: Calculate disk space reservation
+        id: disk
+        run: |
+          temp_reserve_mb=2048
+          if [[ $(stat -c %d /) == "$(stat -c %d /mnt)" ]]; then
+            temp_reserve_mb=12288
+          fi
+          echo "temp_reserve_mb=$temp_reserve_mb" >> "$GITHUB_OUTPUT"
+
+      - name: Maximize build space
+        uses: easimon/maximize-build-space@master
+        with:
+          swap-size-mb: 8192
+          root-reserve-mb: 16384
+          temp-reserve-mb: ${{ steps.disk.outputs.temp_reserve_mb }}
+          remove-dotnet: "true"
+          remove-android: "true"
+          remove-haskell: "true"
+          remove-codeql: "true"
+
+      # Core change: Cross-repo checkout of private port repository to $GITHUB_WORKSPACE
+      - name: Checkout port repository
+        uses: actions/checkout@v4
+        with:
+          repository: strong568/munch_treble_port_rom_build_action
+          ref: ${{ inputs.REF }}
+          token: ${{ secrets.PRIVATE_TOKEN }}
+          persist-credentials: false
+
+      - name: Start ROM download
+        run: |
+          download_state="$RUNNER_TEMP/rom-download"
+          mkdir "$download_state"
+          if ! command -v aria2c >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y aria2
+            touch "$download_state/apt-updated"
+          fi
+          nohup bash -c '
+            source "$1/build/inputs.sh" || exit 1
+            status=0
+            download_roms "$1" "$2" "$3" || status=$?
+            printf "%s\n" "$status" > "$4/status.tmp" &&
+              mv "$4/status.tmp" "$4/status"
+          ' bash "$GITHUB_WORKSPACE" "$VENDOR_ROM_URL" "$PORT_ROM_URL" "$download_state" \
+            > "$download_state/download.log" 2>&1 </dev/null &
+          echo "$!" > "$download_state/pid"
+
+      - name: Setup Android NDK
+        id: setup-ndk
+        uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1.6.0
+        with:
+          ndk-version: r27d
+          add-to-path: false
+
+      - name: Prepare required environment
+        run: |
+          sudo timedatectl set-timezone Asia/Shanghai
+          (
+            [[ -f "$RUNNER_TEMP/rom-download/apt-updated" ]] || sudo apt-get update
+            sudo apt-get install -y python3 curl patchelf p7zip-full zstd secilc
+          ) &
+          packages_pid=$!
+          (
+            rustup target list --installed | grep -qx 'aarch64-linux-android' ||
+            rustup target add aarch64-linux-android
+          ) &
+          rust_pid=$!
+          status=0
+          wait "$packages_pid" || status=$?
+          wait "$rust_pid" || status=$?
+          exit "$status"
+
+      - name: Wait for ROM download to complete
+        run: |
+          download_state="$RUNNER_TEMP/rom-download"
+          pid=$(cat "$download_state/pid")
+          while [[ ! -f "$download_state/status" ]]; do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              if [[ -f "$download_state/status" ]]; then break; fi
+              tail -n 30 "$download_state/download.log"
+              echo "::error::ROM download process exited without writing a status result"
+              exit 1
+            fi
+            sleep 2
+          done
+          tail -n 30 "$download_state/download.log"
+          if [[ $(cat "$download_state/status") != 0 ]]; then
+            echo "::error::Failed to download base ROM or port ROM"
+            exit 1
+          fi
+
+      - name: Build ROM
+        run: |
+          sudo env ROM_INPUTS_READY=1 bash "$GITHUB_WORKSPACE"/make.sh \
+            "$PORT_ROM_URL" \
+            "$VENDOR_ROM_URL" \
+            "${{ github.event.inputs.DECRYPTION }}" \
+            "${{ github.event.inputs.PERFECTICON }}" \
+            "$GITHUB_ENV" \
+            "$GITHUB_WORKSPACE" \
+            "${{ steps.setup-ndk.outputs.ndk-path }}" \
+            "$(rustup which cargo)"
+
+      - name: Process ROM
+        env:
+          ROM_NAME: ${{ env.rom_name }}
+          MODEL: ${{ env.model }}
+          VENDOR_OS_VERSION: ${{ env.vendor_os_version }}
+          VENDOR_SECURITY_PATCH: ${{ env.vendor_security_patch }}
+          ORIGIN_BASE_LINE: ${{ env.origin_base_line }}
+          VENDOR_BASE_LINE: ${{ env.vendor_base_line }}
+          PORT_OS_VERSION: ${{ env.port_os_version }}
+          PORT_SECURITY_PATCH: ${{ env.port_security_patch }}
+          PORT_BASE_LINE: ${{ env.port_base_line }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE"/GithubRelease
+          cd "$GITHUB_WORKSPACE"/GithubRelease
+          sudo split -b 1536M -d "$GITHUB_WORKSPACE"/zip/"$ROM_NAME" "$ROM_NAME"
+          cd "$GITHUB_WORKSPACE"
+          printf 'Port Device: %s\n\nBase ROM Version: %s\nBase Security Patch: %s\nBase Baseline Version: %s\nBase Vendor Baseline Version: %s\n\nPort ROM Version: %s\nPort Security Patch: %s\nPort Baseline Version: %s\n' \
+            "$MODEL" \
+            "$VENDOR_OS_VERSION" \
+            "$VENDOR_SECURITY_PATCH" \
+            "$ORIGIN_BASE_LINE" \
+            "$VENDOR_BASE_LINE" \
+            "$PORT_OS_VERSION" \
+            "$PORT_SECURITY_PATCH" \
+            "$PORT_BASE_LINE" > file.log
+
+      - name: Upload to GitHub Release
+        uses: ncipollo/release-action@main
+        with:
+          artifacts: ${{ github.workspace }}/GithubRelease/*
+          name: ${{ env.port_os_version }}
+          tag: ${{ env.port_os_version }}
+          bodyFile: "${{ github.workspace }}/file.log"
+          allowUpdates: true
+          artifactErrorsFailBuild: true
+          token: ${{ secrets.GITHUB_TOKEN }}
